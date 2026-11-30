@@ -1,6 +1,6 @@
 ---
 title: "OceanBase 分布式共识与存储架构深度笔记"
-order: 12
+order: 3
 ---
 # OceanBase 分布式共识与存储架构深度笔记
 
