@@ -49,6 +49,11 @@
   th,td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top;}
   th{background:#eef3ff;color:#1a3a8c;font-weight:600;}
   tr:nth-child(even) td{background:#fbfcff;}
+  .table-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  table.merge-types{table-layout:fixed;font-size:12.5px;}
+  table.merge-types th,table.merge-types td{padding:7px 7px;overflow-wrap:anywhere;word-break:break-word;}
+  table.merge-types code{font-size:11px;overflow-wrap:anywhere;word-break:break-word;}
+  @media (max-width:760px){table.merge-types{min-width:680px;font-size:12px;}}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
   .pill{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:999px;
     background:#eaf3ff;color:#1a3a8c;margin-right:6px;}
@@ -617,31 +622,38 @@ flowchart LR
 <div class="callout info">Major/Medium 的「全局一致性」通过 <code>snapshot_version</code> + <code>medium_list</code> 实现，确保所有副本 Major 后产生相同基线版本（见 <code>ob_medium_list_checker</code>、<code>ob_extra_medium_info</code>、<code>ob_medium_compaction_mgr</code>）。</div>
 
 <h3>7.3 合并类型逐项详解（源码：ob_compaction_util.h / ob_schedule_tablet_func / ob_basic_schedule_tablet_func）</h3>
-<table>
+<div class="table-scroll">
+<table class="merge-types">
+  <colgroup>
+    <col style="width:14%" /><col style="width:7%" /><col style="width:12%" />
+    <col style="width:13%" /><col style="width:19%" /><col style="width:8%" />
+    <col style="width:27%" />
+  </colgroup>
   <tr><th>类型</th><th>阶段</th><th>输入</th><th>输出</th><th>触发条件</th><th>是否停写</th><th>关键代码</th></tr>
-  <tr><td><strong>MINI_MERGE</strong></td><td>实时</td><td>1 个冻结 MemTable</td><td>1 个 Mini SSTable（增量基线 0）</td>
+  <tr><td><strong>MINI_<wbr>MERGE</strong></td><td>实时</td><td>1 个冻结 MemTable</td><td>1 个 Mini SSTable（增量基线 0）</td>
       <td>MemTable 冻结后立即触发；阈值受 <code>ob_tenant_freezer</code> 控制（memstore 内存 / 行数 / 时间）</td>
       <td>否（后台）</td>
-      <td><code>ob_tablet_memtable_mgr::schedule_mini_merge</code>、<code>ob_mini_merge</code></td></tr>
-  <tr><td><strong>MINOR_MERGE</strong></td><td>近实时</td><td>N 个 Mini SSTable + 历史 minor</td><td>1 个更大的 Minor SSTable</td>
+      <td><code>ob_tablet_memtable_mgr::<wbr>schedule_mini_merge</code>、<code>ob_mini_merge</code></td></tr>
+  <tr><td><strong>MINOR_<wbr>MERGE</strong></td><td>近实时</td><td>N 个 Mini SSTable + 历史 minor</td><td>1 个更大的 Minor SSTable</td>
       <td>Mini 数达到 <code>minor_compact_trigger</code>（默认 2~3）</td><td>否</td>
-      <td><code>ob_schedule_tablet_func::schedule_minor_merge</code>、<code>ob_partition_merge_iter</code></td></tr>
-  <tr><td><strong>HISTORY_MINOR_MERGE</strong></td><td>后台</td><td>历史 Minor + Minis</td><td>归并历史</td>
+      <td><code>ob_schedule_tablet_func::<wbr>schedule_minor_merge</code>、<code>ob_partition_merge_iter</code></td></tr>
+  <tr><td><strong>HISTORY_<wbr>MINOR_<wbr>MERGE</strong></td><td>后台</td><td>历史 Minor + Minis</td><td>归并历史</td>
       <td>清理 stale minor、控制 minor 层数</td><td>否</td><td><code>HISTORY_MINOR_MERGE</code> 分支</td></tr>
-  <tr><td><strong>MEDIUM_MERGE</strong></td><td>中型增量</td><td>Major + Minor/Mini(range 内)</td><td>新 Medium SSTable</td>
+  <tr><td><strong>MEDIUM_<wbr>MERGE</strong></td><td>中型增量</td><td>Major + Minor/Mini(range 内)</td><td>新 Medium SSTable</td>
       <td>RootService 在 medium_list 为每个 tablet 颁发 <code>MediumCompactionInfo</code>；watermark 之上的 minor/mini 都是被合并对象</td><td>否</td>
       <td><code>ob_medium_compaction_mgr</code>、<code>ob_medium_loop</code>、<code>ob_medium_compaction_func</code></td></tr>
-  <tr><td><strong>MAJOR_MERGE</strong></td><td>全量基线</td><td>当前 Major + 其上所有增量</td><td>1 个新 Major SSTable（全表 flat）</td>
-      <td>全局冻结（<code>ObTenantFreezer::do_major_freeze</code>）后，RootService 下发到所有 tablet；所有副本按相同 snapshot_version 做</td><td>否（不停写）</td>
-      <td><code>ob_root_minor_freeze</code>、<code>ob_tenant_freezer</code>、<code>ob_basic_schedule_tablet_func::schedule_major_merge</code>、<code>ob_partition_merge_fuser</code></td></tr>
-  <tr><td><strong>META_MAJOR_MERGE</strong></td><td>全量</td><td>meta tablet（如 LOB/aux）</td><td>新 meta SSTable</td><td>随 Major 联动</td><td>否</td><td><code>META_MAJOR_MERGE</code> 分支</td></tr>
-  <tr><td><strong>CONVERT_CO_MAJOR_MERGE</strong></td><td>行列转换</td><td>行存 Major</td><td>列存 CG（Column Group）SSTables</td>
+  <tr><td><strong>MAJOR_<wbr>MERGE</strong></td><td>全量基线</td><td>当前 Major + 其上所有增量</td><td>1 个新 Major SSTable（全表 flat）</td>
+      <td>全局冻结（<code>ObTenantFreezer::<wbr>do_major_freeze</code>）后，RootService 下发到所有 tablet；所有副本按相同 snapshot_version 做</td><td>否（不停写）</td>
+      <td><code>ob_root_minor_freeze</code>、<code>ob_tenant_freezer</code>、<code>ob_basic_schedule_tablet_func::<wbr>schedule_major_merge</code>、<code>ob_partition_merge_fuser</code></td></tr>
+  <tr><td><strong>META_<wbr>MAJOR_<wbr>MERGE</strong></td><td>全量</td><td>meta tablet（如 LOB/aux）</td><td>新 meta SSTable</td><td>随 Major 联动</td><td>否</td><td><code>META_MAJOR_MERGE</code> 分支</td></tr>
+  <tr><td><strong>CONVERT_<wbr>CO_<wbr>MAJOR_<wbr>MERGE</strong></td><td>行列转换</td><td>行存 Major</td><td>列存 CG（Column Group）SSTables</td>
       <td>用户切列存策略 / 列存化升级</td><td>读路径切换</td><td><code>column_store/</code>、<code>cs_encoding/</code>、<code>ob_dag_macro_block_writer</code></td></tr>
-  <tr><td><strong>INC_MAJOR_MERGE</strong></td><td>增量基线</td><td>Major + 增量</td><td>在新 Major 中保留部分增量</td>
+  <tr><td><strong>INC_<wbr>MAJOR_<wbr>MERGE</strong></td><td>增量基线</td><td>Major + 增量</td><td>在新 Major 中保留部分增量</td>
       <td>大表渐进合并</td><td>否</td><td><code>ob_progressive_merge_helper</code></td></tr>
-  <tr><td><strong>MDS_MINI / MDS_MINOR</strong></td><td>多源数据</td><td>multi_data_source 制数据</td><td>—</td><td>MDS 模块自带 mini/minor</td><td>否</td><td><code>ob_mds_filter_info</code>、<code>multi_data_source/</code></td></tr>
-  <tr><td><strong>BATCH_FREEZE_TABLETS</strong></td><td>批量冻结</td><td>多小 tablet memstore</td><td>同时冻结</td><td>节省 clog 流量</td><td>否</td><td><code>ob_batch_freeze_tablets_dag</code></td></tr>
+  <tr><td><strong>MDS_<wbr>MINI / MDS_<wbr>MINOR</strong></td><td>多源数据</td><td>multi_data_source 制数据</td><td>—</td><td>MDS 模块自带 mini/minor</td><td>否</td><td><code>ob_mds_filter_info</code>、<code>multi_data_source/</code></td></tr>
+  <tr><td><strong>BATCH_<wbr>FREEZE_<wbr>TABLETS</strong></td><td>批量冻结</td><td>多小 tablet memstore</td><td>同时冻结</td><td>节省 clog 流量</td><td>否</td><td><code>ob_batch_freeze_tablets_dag</code></td></tr>
 </table>
+</div>
 
 <h3>7.4 MemTable 冻结的条件与流量控制</h3>
 <p><code>ObTenantFreezer</code>（<code>storage/tx_storage/ob_tenant_freezer.h</code>）控制租户级写入门槛：</p>
