@@ -135,9 +135,18 @@ const editPath = `https://github.com/hswsp/cs-knowledge-wiki/edit/main/docs/${ed
 <MediumZoom />
 
 <script>
-  import('@/components/scripts/wikilink-preview.ts').catch((error) => {
-    console.error('Failed to load wikilink preview:', error)
-  })
+  // 链接预览（tippy + searchIndex）只在真的悬停到 wikilink 时才需要：
+  // 改为意图加载，避免每个页面都下载并初始化一份 popover 运行时
+  import { armLazyIntent } from '@/components/scripts/lazy-overlay'
+
+  armLazyIntent(
+    'a.wikilink',
+    () =>
+      import('@/components/scripts/wikilink-preview.ts').catch((error) => {
+        console.error('Failed to load wikilink preview:', error)
+      }),
+    'wikilink-preview'
+  )
 
   function highlightTarget(target: Element, highlightClass = 'anchor-highlight') {
     target.scrollIntoView({ behavior: 'smooth', block: 'center' })

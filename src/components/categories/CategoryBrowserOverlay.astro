@@ -76,7 +76,14 @@ import { Icon } from 'astro-pure/user'
 <template data-category-icon='search'><Icon name='search' /></template>
 
 <script>
-  import './category-browser-overlay'
+  // 文件管理器浮层：改为「有意图时再加载」，避免每个页面都执行 overlay 脚本
+  import { armLazyOverlay } from '@/components/scripts/lazy-overlay'
+
+  armLazyOverlay({
+    id: 'category-browser',
+    trigger: '[data-category-open], a[href="#category-browser"]',
+    load: () => import('./category-browser-overlay')
+  })
 </script>
 
 <style>

@@ -117,9 +117,17 @@ const currentPostSlug = getPostSlug(Astro.props.post)
 {config.integ.mediumZoom.enable && <MediumZoom />}
 
 <script>
-  import('@/components/scripts/wikilink-preview.ts').catch((err) => {
-    console.error('Failed to load wikilink preview:', err)
-  })
+  // 链接预览只在真的悬停到 wikilink 时才需要：改为意图加载
+  import { armLazyIntent } from '@/components/scripts/lazy-overlay'
+
+  armLazyIntent(
+    'a.wikilink',
+    () =>
+      import('@/components/scripts/wikilink-preview.ts').catch((err) => {
+        console.error('Failed to load wikilink preview:', err)
+      }),
+    'wikilink-preview'
+  )
 </script>
 
 <script>
