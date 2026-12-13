@@ -8,7 +8,7 @@ import 'katex/dist/katex.min.css'
 import config from 'virtual:config'
 
 import { MediumZoom } from 'astro-pure/advanced'
-import { ArticleBottom, Copyright, GraphView, Hero, TOC } from 'astro-pure/components/pages'
+import { ArticleBottom, Copyright, Hero, TOC } from 'astro-pure/components/pages'
 import PageLayout from '@/layouts/ContentLayout.astro'
 import ArticleRail from '@/components/blog/ArticleRail.astro'
 import Backlinks from '@/components/blog/Backlinks.astro'
@@ -62,7 +62,6 @@ const currentPostSlug = getPostSlug(Astro.props.post)
   highlightColor={primaryColor}
   back='/blog/'
   mode='article'
-  graphTarget='#blog-graph-view'
   commentTarget={!isDraft && enableComment && config.integ.giscus?.enable ? '#giscus' : undefined}
 >
   <Fragment slot='left-sidebar'>
@@ -97,11 +96,6 @@ const currentPostSlug = getPostSlug(Astro.props.post)
         </div>
       )
     }
-    <GraphView
-      currentSlug={`blog/${currentPostSlug}`}
-      id='blog-graph-view'
-      class='blog-graph-view'
-    />
     {/* Copyright */}
     <Copyright {data} />
     {/* Article recommend */}
@@ -265,11 +259,6 @@ const currentPostSlug = getPostSlug(Astro.props.post)
           header.classList.add('links-header-highlight')
           setTimeout(() => header.classList.remove('links-header-highlight'), 2000)
         })
-      } else if (href === '#blog-graph-view') {
-        target.classList.remove('graph-view-locate-highlight')
-        void (target as HTMLElement).offsetWidth
-        target.classList.add('graph-view-locate-highlight')
-        setTimeout(() => target.classList.remove('graph-view-locate-highlight'), 2200)
       }
     })
   }
@@ -278,12 +267,6 @@ const currentPostSlug = getPostSlug(Astro.props.post)
   initBlogNavigation()
   document.addEventListener('astro:page-load', initBlogNavigation)
 </script>
-
-<style>
-  .blog-graph-view {
-    margin-top: 0;
-  }
-</style>
 
 <style is:global>
   .wikilink-locate-btn {
@@ -389,29 +372,6 @@ const currentPostSlug = getPostSlug(Astro.props.post)
     50% {
       background: hsl(var(--primary) / 0.9);
       color: hsl(var(--background));
-    }
-  }
-
-  .graph-view-locate-highlight .graph-canvas {
-    animation: graph-view-locate 720ms ease-in-out 3;
-  }
-
-  @keyframes graph-view-locate {
-    0%,
-    100% {
-      border-color: hsl(var(--border) / 0.6);
-      box-shadow: 0 0 0 0 hsl(var(--primary) / 0);
-    }
-    50% {
-      border-color: hsl(var(--primary) / 0.72);
-      box-shadow: 0 0 0 0.28rem hsl(var(--primary) / 0.1);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .graph-view-locate-highlight .graph-canvas {
-      animation: none;
-      border-color: hsl(var(--primary) / 0.72);
     }
   }
 </style>

@@ -5,7 +5,6 @@ import BaseHead from '@/components/BaseHead.astro'
 import CategoryBrowserOverlay from '@/components/categories/CategoryBrowserOverlay.astro'
 import CustomHeader from '@/components/CustomHeader.astro'
 import TagCloudOverlay from '@/components/tags/TagCloudOverlay.astro'
-import KnowledgeGraph from '@/components/graph/KnowledgeGraph.astro'
 import MermaidRuntime from '@/components/MermaidRuntime.astro'
 import PageTransition from '@/components/PageTransition.astro'
 import config from '@/site-config'
@@ -54,7 +53,6 @@ const {
       <Footer />
     </div>
     <CategoryBrowserOverlay />
-    <KnowledgeGraph />
     <TagCloudOverlay />
     <MermaidRuntime />
     <slot name='overlay' />

@@ -85,14 +85,6 @@ const logoImage = logoImageModule ? await logoImageModule() : null
         <Icon class='size-5' name='package' />
       </button>
       <button
-        aria-label='知识图谱'
-        title='知识图谱'
-        data-graph-open
-        class='flex h-8 w-8 items-center justify-center rounded text-foreground transition-colors hover:bg-muted sm:group-[.not-top]:rounded-xl'
-      >
-        <Icon class='size-5' name='earth' />
-      </button>
-      <button
         id='toggleDarkMode'
         class='group/dark box-content size-5 rounded-md border p-1.5 transition-colors hover:bg-border sm:group-[.not-top]:rounded-xl'
       >
@@ -130,19 +122,6 @@ const logoImage = logoImageModule ? await logoImageModule() : null
       this.controller = new AbortController()
       const { signal } = this.controller
 
-      // Header
-      let preScrollY = window.scrollY
-      this.classList.toggle('not-top', preScrollY > 20)
-      window.addEventListener(
-        'scroll',
-        () => {
-          this.classList.toggle('not-top', window.scrollY > 20)
-          this.dataset.show = (window.scrollY < 350 || window.scrollY < preScrollY).toString()
-          preScrollY = window.scrollY
-        },
-        { passive: true, signal }
-      )
-
       // Dark Mode
       const darkModeBtn = this.querySelector('#toggleDarkMode') as HTMLElement
       darkModeBtn.addEventListener(
@@ -163,6 +142,29 @@ const logoImage = logoImageModule ? await logoImageModule() : null
         },
         { signal }
       )
+
+      // Header 滚动状态
+      //
+      // 这一段不能在 connectedCallback 里同步跑：ClientRouter 换页时会把
+      // transition:persist 的 header 移出再插回，回调正好落在「旧 DOM 已拆、
+      // 新 DOM 还没排版」的那一刻。此时读 window.scrollY 会强制同步样式计算
+      // + 整页布局，实测大文章页要 380~450ms，表现为点链接后页面卡住不跳。
+      // 挪到下一帧（仍然在绘制前），回调本身只剩注册监听，换页不再阻塞。
+      requestAnimationFrame(() => {
+        if (!this.isConnected || signal.aborted) return
+
+        let preScrollY = window.scrollY
+        this.classList.toggle('not-top', preScrollY > 20)
+        window.addEventListener(
+          'scroll',
+          () => {
+            this.classList.toggle('not-top', window.scrollY > 20)
+            this.dataset.show = (window.scrollY < 350 || window.scrollY < preScrollY).toString()
+            preScrollY = window.scrollY
+          },
+          { passive: true, signal }
+        )
+      })
     }
 
     disconnectedCallback() {

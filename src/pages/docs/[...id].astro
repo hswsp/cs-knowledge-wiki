@@ -11,7 +11,7 @@
 import { render, type CollectionEntry } from 'astro:content'
 
 import { MediumZoom } from 'astro-pure/advanced'
-import { GraphView, TOC } from 'astro-pure/components/pages'
+import { TOC } from 'astro-pure/components/pages'
 import { getBlogCollection, sortMDByDate } from 'astro-pure/server'
 import PageLayout from '@/layouts/ContentLayout.astro'
 import Backlinks from '@/components/blog/Backlinks.astro'
@@ -80,7 +80,7 @@ const editTarget = isIndexDoc(post) ? `${path}/index.md` : `${post.id}.md`
 const editPath = `https://github.com/hswsp/cs-knowledge-wiki/edit/main/docs/${editTarget}`
 ---
 
-<PageLayout meta={{ description, title }} back='/docs/' graphTarget='#docs-graph-view' mode='article'>
+<PageLayout meta={{ description, title }} back='/docs/' mode='article'>
   <Fragment slot='left-sidebar'>
     <DocsNav currentId={post.id} class='block mt-3' />
   </Fragment>
@@ -114,19 +114,18 @@ const editPath = `https://github.com/hswsp/cs-knowledge-wiki/edit/main/docs/${ed
     )
   }
 
-  <div slot='content-after' class='mt-8 flex flex-col gap-3 border-t pt-8 sm:gap-6'>
-    {
-      !isPage && (outgoingLinks.length > 0 || backlinks.length > 0) && (
+  {
+    !isPage && (outgoingLinks.length > 0 || backlinks.length > 0) && (
+      <div slot='content-after' class='mt-8 flex flex-col gap-3 border-t pt-8 sm:gap-6'>
         <div id='wikilinks-section' class='flex flex-col gap-3'>
           {outgoingLinks.length > 0 && <OutgoingLinks links={outgoingLinks} />}
           {backlinks.length > 0 && (
             <Backlinks {backlinks} currentPostSlug={post.id} title='引用此文档' />
           )}
         </div>
-      )
-    }
-    {!isPage && <GraphView currentSlug={`docs/${post.id}`} id='docs-graph-view' />}
-  </div>
+      </div>
+    )
+  }
 
   <div slot='bottom'>
     <HelpSupport editPath={editPath} />

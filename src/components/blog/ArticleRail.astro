@@ -17,7 +17,6 @@ const categories = getPostCategorySegments(post)
 const published = post.data.publishDate
 const updated = post.data.updatedDate
 const relatedLinks = inboundLinks + outboundLinks
-const relatedTarget = relatedLinks > 0 ? '#wikilinks-section' : '#blog-graph-view'
 
 const formatDate = (date: Date) =>
   new Intl.DateTimeFormat('zh-CN', {
@@ -52,10 +51,14 @@ const formatDate = (date: Date) =>
       <Icon name='document' />
       <span>首页</span>
     </a>
-    <a href={relatedTarget} class='action-pill' title='查看文章关联' data-related-jump>
-      <Icon name='link' />
-      <span>关联</span>
-    </a>
+    {
+      relatedLinks > 0 && (
+        <a href='#wikilinks-section' class='action-pill' title='查看文章关联' data-related-jump>
+          <Icon name='link' />
+          <span>关联</span>
+        </a>
+      )
+    }
     <a href='#' onclick='history.back(); return false;' class='action-pill' title='返回上一页'>
       <svg viewBox='0 0 24 24' aria-hidden='true'>
         <path d='m15 18-6-6 6-6'></path>

@@ -25,9 +25,6 @@ export interface ContentIndex {
   [slug: string]: ContentDetails
 }
 
-/** JSON 里不需要 content 的部分：图谱、分类浏览只用这些字段 */
-export interface ContentMeta extends Omit<ContentDetails, 'content'> {}
-
 // Extract text content from markdown AST, removing markdown syntax
 function extractText(node: Root): string {
   const textParts: string[] = []
@@ -204,26 +201,11 @@ async function buildContentIndex(): Promise<ContentIndex> {
 let contentIndexPromise: Promise<ContentIndex> | null = null
 
 /**
- * 全站内容索引（含正文纯文本，约 10 MB）。两个 JSON 端点共用这一份构建结果，
+ * 全站内容索引（含正文纯文本，约 10 MB），由 /searchIndex.json 使用：
+ * 全文搜索与 wikilink 悬浮预览只在用户主动交互时才请求它。
  * 同一次构建里只解析一遍全部 markdown。
  */
 export function getContentIndex(): Promise<ContentIndex> {
   contentIndexPromise ??= buildContentIndex()
   return contentIndexPromise
-}
-
-/**
- * 去掉 content 字段的轻量版（约 0.4 MB）。
- *
- * 图谱视图（packages/pure/components/pages/scripts/graph-view.ts）会在每篇文章
- * 页加载时请求这份索引，只需要标题/标签/分类/引用关系 —— 把 5.5 MB 正文塞进去
- * 会让每个文章页白下载约 3.4 MB 的 gzip 数据，并把 mermaid 等资源挤在带宽后面。
- */
-export function toContentMeta(index: ContentIndex): Record<string, ContentMeta> {
-  const meta: Record<string, ContentMeta> = {}
-  for (const [slug, details] of Object.entries(index)) {
-    const { content: _content, ...rest } = details
-    meta[slug] = rest
-  }
-  return meta
 }
