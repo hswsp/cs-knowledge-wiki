@@ -94,31 +94,51 @@ import './styles/search.css'
       const button = search.querySelector<HTMLButtonElement>('.search-button')
       if (!button) return
 
-      let loadPromise: Promise<typeof import('./scripts/search.ts')> | undefined
-      const loadSearch = () => {
-        loadPromise ??= import('./scripts/search.ts').then(async (mod) => {
-          await mod.initSearch()
-          return mod
-        })
-        return loadPromise
+      let modulePromise: Promise<typeof import('./scripts/search.ts')> | undefined
+      const loadModule = () => {
+        modulePromise ??= import('./scripts/search.ts')
+        return modulePromise
       }
 
-      button.addEventListener('pointerenter', () => loadSearch(), { once: true })
-      button.addEventListener('focus', () => loadSearch(), { once: true })
+      let initPromise: Promise<void> | undefined
+      const loadSearch = () => {
+        initPromise ??= loadModule().then(async (mod) => {
+          await mod.initSearch()
+        })
+        return initPromise
+      }
+
+      // 与 scripts/search.ts 的 showSearch 同一套状态：先把搜索框摆出来，
+      // 搜索索引的加载与构建交给后台，用户点下去就能看到输入框，不会盯着没反应的按钮
+      const openOverlay = () => {
+        const container = search.querySelector<HTMLElement>('.search-container')
+        if (!container) return
+        // 只做显隐：容器留给 search.ts 初始化时再移到 body，
+        // setupSearch 依赖容器还在 .search 里才能找到输入框与结果区
+        container.classList.add('active')
+        container.style.visibility = 'visible'
+        container.style.opacity = '1'
+        container.style.pointerEvents = 'auto'
+        container.querySelector<HTMLElement>('.search-space')?.classList.add('centered')
+        container.querySelector<HTMLInputElement>('.search-bar')?.focus()
+      }
+
+      // 悬停/聚焦只预加载模块（几十 KB）；真正拉 10 MB 索引放到点击之后——
+      // 否则鼠标移过去就开始 decode、解析大 JSON，紧接着的这次点击反而被卡住
+      button.addEventListener('pointerenter', () => void loadModule().catch(() => {}), {
+        once: true
+      })
+      button.addEventListener('focus', () => void loadModule().catch(() => {}), { once: true })
       button.addEventListener(
         'click',
-        async (event) => {
+        (event) => {
           if (search.dataset.searchReady === 'true') return
           event.preventDefault()
           event.stopImmediatePropagation()
-          try {
-            await loadSearch()
-            // After search is initialized, trigger click again
-            // searchReady should now be 'true', so this handler will return early
-            button.click()
-          } catch (err) {
+          openOverlay()
+          loadSearch().catch((err) => {
             console.error('Failed to load search:', err)
-          }
+          })
         },
         { capture: true }
       )

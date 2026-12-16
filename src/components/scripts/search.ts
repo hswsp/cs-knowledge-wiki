@@ -1,4 +1,4 @@
-import FlexSearch, { type DefaultDocumentSearchResults } from 'flexsearch'
+import type { DefaultDocumentSearchResults } from 'flexsearch'
 
 interface ContentDetails {
   slug: string
@@ -29,73 +29,85 @@ type SearchType = 'basic' | 'tags'
 let searchType: SearchType = 'basic'
 let currentSearchTerm: string = ''
 
-// Encoder for CJK and other languages
-const encoder = (str: string): string[] => {
-  const tokens: string[] = []
-  let bufferStart = -1
-  let bufferEnd = -1
-  const lower = str.toLowerCase()
-
-  let i = 0
-  for (const char of lower) {
-    const code = char.codePointAt(0)!
-
-    const isCJK =
-      (code >= 0x3040 && code <= 0x309f) ||
-      (code >= 0x30a0 && code <= 0x30ff) ||
-      (code >= 0x4e00 && code <= 0x9fff) ||
-      (code >= 0xac00 && code <= 0xd7af) ||
-      (code >= 0x20000 && code <= 0x2a6df)
-
-    const isWhitespace = code === 32 || code === 9 || code === 10 || code === 13
-
-    if (isCJK) {
-      if (bufferStart !== -1) {
-        tokens.push(lower.slice(bufferStart, bufferEnd))
-        bufferStart = -1
-      }
-      tokens.push(char)
-    } else if (isWhitespace) {
-      if (bufferStart !== -1) {
-        tokens.push(lower.slice(bufferStart, bufferEnd))
-        bufferStart = -1
-      }
-    } else {
-      if (bufferStart === -1) bufferStart = i
-      bufferEnd = i + char.length
-    }
-
-    i += char.length
-  }
-
-  if (bufferStart !== -1) {
-    tokens.push(lower.slice(bufferStart))
-  }
-
-  return tokens
+interface SearchOptions {
+  query: string
+  limit?: number
+  index?: string[]
+  tag?: { tags: string }
 }
 
-let index = new FlexSearch.Document<Item>({
-  encode: encoder,
-  document: {
-    id: 'id',
-    tag: 'tags',
-    index: [
-      {
-        field: 'title',
-        tokenize: 'forward'
-      },
-      {
-        field: 'content',
-        tokenize: 'forward'
-      },
-      {
-        field: 'tags',
-        tokenize: 'forward'
+type SearchWorkerMessage =
+  | { type: 'ready' }
+  | { type: 'error'; message: string }
+  | { type: 'results'; id: number; results: DefaultDocumentSearchResults<Item> }
+
+let searchWorker: Worker | null = null
+let searchWorkerReady: Promise<void> | null = null
+let searchIndexReady = false
+let searchRequestId = 0
+const pendingSearches = new Map<
+  number,
+  (results: DefaultDocumentSearchResults<Item>) => void
+>()
+
+/**
+ * 搜索索引（10 MB 正文的分词与建索引）在 Worker 里跑，主线程不再被它卡住。
+ * 索引查询同样通过 Worker 往返，返回结果与原先在主线程调用 searchAsync 相同。
+ */
+function startSearchWorker(): Promise<void> {
+  if (searchWorkerReady) return searchWorkerReady
+
+  searchWorkerReady = new Promise<void>((resolve, reject) => {
+    let worker: Worker
+    try {
+      worker = new Worker(new URL('./search-worker.ts', import.meta.url), { type: 'module' })
+    } catch (error) {
+      reject(error)
+      return
+    }
+    searchWorker = worker
+
+    worker.addEventListener('message', (event: MessageEvent<SearchWorkerMessage>) => {
+      const message = event.data
+      if (message.type === 'ready') {
+        searchIndexReady = true
+        resolve()
+      } else if (message.type === 'error') {
+        reject(new Error(message.message))
+      } else if (message.type === 'results') {
+        const resolveSearch = pendingSearches.get(message.id)
+        pendingSearches.delete(message.id)
+        resolveSearch?.(message.results)
       }
-    ]
+    })
+    worker.addEventListener('error', (event) => {
+      reject(new Error(event.message))
+      for (const resolveSearch of pendingSearches.values()) resolveSearch([])
+      pendingSearches.clear()
+    })
+    worker.postMessage({ type: 'init', url: '/searchIndex.json' })
+  })
+  // 失败由调用方（onType）兜底，这里避免出现未处理的 rejection
+  searchWorkerReady.catch(() => {})
+  return searchWorkerReady
+}
+
+async function querySearchIndex(
+  options: SearchOptions
+): Promise<DefaultDocumentSearchResults<Item>> {
+  try {
+    await startSearchWorker()
+  } catch (error) {
+    console.error('Failed to load search index:', error)
+    return []
   }
-})
+  if (!searchWorker) return []
+  return new Promise((resolve) => {
+    const id = ++searchRequestId
+    pendingSearches.set(id, resolve)
+    searchWorker!.postMessage({ type: 'search', id, options })
+  })
+}
 
 const p = new DOMParser()
 const fetchContentCache: Map<string, Element[]> = new Map()
@@ -270,16 +282,18 @@ function normalizeRelativeURLs(el: Element | Document, destination: string | URL
   })
 }
 
-async function setupSearch(searchElement: Element, _currentSlug: string, data: ContentIndex) {
+function setupSearch(searchElement: Element, _currentSlug: string, data: ContentIndex) {
   const searchRoot = searchElement as HTMLElement
   if (searchRoot.dataset.searchReady === 'true') return
 
   const container = searchElement.querySelector('.search-container') as HTMLElement
   if (!container) return
 
-  // Ensure container is completely hidden on initial load
-  container.style.visibility = 'hidden'
-  container.style.opacity = '0'
+  // 首次打开前先隐藏；按钮已经抢先弹出搜索框时（Search.astro 的即时打开）保持显示
+  if (!container.classList.contains('active')) {
+    container.style.visibility = 'hidden'
+    container.style.opacity = '0'
+  }
 
   const searchButton = searchElement.querySelector('.search-button') as HTMLButtonElement
   if (!searchButton) return
@@ -1270,13 +1284,22 @@ async function setupSearch(searchElement: Element, _currentSlug: string, data: C
   }
 
   async function onType(e: Event) {
-    if (!searchLayout || !index) return
+    if (!searchLayout) return
     currentSearchTerm = (e.target as HTMLInputElement).value
     const hasSearchTerm = currentSearchTerm.trim() !== ''
     const hasActiveFilters =
       currentFilters.date !== 'all' ||
       currentFilters.tags.length > 0 ||
       currentFilters.types.length > 0
+
+    // 索引还在 Worker 里构建时先给个提示，别让用户对着空白面板等
+    if (hasSearchTerm && !searchIndexReady) {
+      results.innerHTML = `<a class="result-card no-match">
+          <h3>正在准备搜索索引…</h3>
+          <p>首次搜索需要几秒钟</p>
+      </a>`
+      if (preview) removeAllChildren(preview)
+    }
 
     // Animate search space when user starts typing - find searchSpace from container (which may be in body)
     const searchSpace = container.querySelector('.search-space') as HTMLElement
@@ -1300,7 +1323,7 @@ async function setupSearch(searchElement: Element, _currentSlug: string, data: C
         if (separatorIndex != -1) {
           const tag = currentSearchTerm.substring(0, separatorIndex)
           const query = currentSearchTerm.substring(separatorIndex + 1).trim()
-          searchResults = await index.searchAsync({
+          searchResults = await querySearchIndex({
             query: query,
             limit: Math.max(numSearchResults, 10000),
             index: ['title', 'content'],
@@ -1312,14 +1335,14 @@ async function setupSearch(searchElement: Element, _currentSlug: string, data: C
           searchType = 'basic'
           currentSearchTerm = query
         } else {
-          searchResults = await index.searchAsync({
+          searchResults = await querySearchIndex({
             query: currentSearchTerm,
             limit: numSearchResults,
             index: ['tags']
           })
         }
       } else if (searchType === 'basic') {
-        searchResults = await index.searchAsync({
+        searchResults = await querySearchIndex({
           query: currentSearchTerm,
           limit: numSearchResults,
           index: ['title', 'content']
@@ -1364,32 +1387,17 @@ async function setupSearch(searchElement: Element, _currentSlug: string, data: C
   searchBar.addEventListener('input', onTypeLazy)
   registerEscapeHandler(container, hideSearch)
 
-  await fillDocument(data)
+  // 界面与事件已就绪：后续点击由上面的 showSearch 处理，索引在 Worker 里慢慢建
   searchRoot.dataset.searchReady = 'true'
-}
 
-let indexPopulated = false
-let contentIndexPromise: Promise<ContentIndex> | undefined
-
-async function fillDocument(data: ContentIndex) {
-  if (indexPopulated) return
-  let id = 0
-  const promises: Array<Promise<unknown>> = []
-  for (const [slug, fileData] of Object.entries<ContentDetails>(data)) {
-    promises.push(
-      index.addAsync(id++, {
-        id,
-        slug: slug,
-        title: fileData.title,
-        content: fileData.content,
-        tags: fileData.tags
-      })
-    )
+  // 用户可能在模块加载完成前就点了按钮（Search.astro 的即时打开），
+  // 这里补一次完整的 showSearch：把容器挪到 body、聚焦输入框
+  if (container.classList.contains('active')) {
+    showSearch('basic')
   }
-
-  await Promise.all(promises)
-  indexPopulated = true
 }
+
+let contentIndexPromise: Promise<ContentIndex> | undefined
 
 // Initialize search when DOM is ready
 export async function initSearch() {
@@ -1404,6 +1412,9 @@ export async function initSearch() {
   const searchElements = document.getElementsByClassName('search')
 
   for (const element of searchElements) {
-    await setupSearch(element, currentSlug, data)
+    setupSearch(element, currentSlug, data)
   }
+
+  // 索引构建放在 Worker 里，不阻塞主线程；用户在它完成前点开搜索框也能立刻看到界面
+  void startSearchWorker()
 }

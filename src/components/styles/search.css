@@ -62,7 +62,11 @@
   pointer-events: none;
   backdrop-filter: blur(4px);
   background-color: transparent;
-  transition: opacity 0.2s ease, visibility 0.2s ease;
+  /* visibility 不参与 0.2s 过渡：否则点开搜索框要等过渡跑完才真正可见（实测 ~200ms）。
+     打开时立即可见（active 里 delay 0），关闭时延迟 0.2s 再隐藏以保留淡出。 */
+  transition:
+    opacity 0.2s ease,
+    visibility 0s linear 0.2s;
   isolation: isolate;
 }
 
@@ -71,6 +75,9 @@
   visibility: visible;
   opacity: 1;
   pointer-events: auto;
+  transition:
+    opacity 0.2s ease,
+    visibility 0s linear 0s;
 }
 
 .search>.search-container>.search-space,
