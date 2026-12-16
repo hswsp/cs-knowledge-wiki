@@ -19,7 +19,6 @@ import {
   buildCategoryTree,
   categoryHref,
   categoryLabel,
-  indexLinkedDocIds,
   type DocEntry
 } from '@/utils/docs-categories'
 
@@ -53,11 +52,11 @@ const meta = {
   description: `${node.label}：${node.total} 篇笔记`
 }
 
-// 分组写在目录自己的 index.md 正文里（`## LSM 原理解读` + 一组链接）：
+// 分组和站外资源都写在目录自己的 index.md 正文里（`## LSM 原理解读` + 一组链接，
+// 或 `## 站外资源` + 外链）。只要正文非空就渲染：不能只在正文链接了站内文章时
+// 才渲染，否则只有站外资源的 index 会在分类页上整个消失。
 // 这类页面在 /docs/<path>/ 上由正文渲染，这里补上同一份正文，两边看到的才一致。
-const indexLinked = indexLinkedDocIds(node)
-const IndexContent =
-  indexLinked.size > 0 && node.page ? (await render(node.page)).Content : undefined
+const IndexContent = node.page?.body?.trim() ? (await render(node.page)).Content : undefined
 ---
 
 <PageLayout {meta}>
