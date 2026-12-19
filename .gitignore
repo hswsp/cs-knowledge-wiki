@@ -10,6 +10,7 @@ docs/.vitepress/cache/
 ### 构建时生成，不入库 ###
 # 由 docs/ 里的引用按需铺开（图片本体已在 docs/ 内跟踪，约 787MB）
 public/docassets/
+public/asst/
 .docassets-manifest.json
 
 # Astro 内容集合：由 npm run migrate 从 docs/ 生成

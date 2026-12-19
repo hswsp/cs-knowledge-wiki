@@ -1,6 +1,6 @@
 ---
 title: "RS码原理及柯西优化"
-order: 7
+order: 8
 ---
 > 摘录自：[RS码原理及柯西优化](https://grandsail.github.io/posts/reed-solomon-code-caucy-optimize/)
 >
